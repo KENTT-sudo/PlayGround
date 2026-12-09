@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Snowline 88</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111d;font-family:"Courier New",monospace}canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+#hud{position:absolute;inset:0;pointer-events:none;color:#fff;text-shadow:2px 2px 0 #17294a}.top{position:absolute;top:20px;left:22px}.label{font-size:11px;letter-spacing:3px;color:#a9d5df}.value{font-size:27px;font-weight:900;line-height:1;margin-top:4px}.right{right:22px;left:auto;text-align:right}.center{position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:4px;color:#d8f2ff}.bar{position:absolute;bottom:25px;left:50%;transform:translateX(-50%);width:min(300px,55vw);height:8px;border:2px solid #d7ecf2;background:#1a3147}.barfill{height:100%;width:100%;background:#70dfc5;transition:width .15s}.nitro{bottom:38px;font-size:10px;text-align:center;letter-spacing:3px}.gear{position:absolute;right:30px;bottom:28px;border:2px solid #fff;width:46px;height:46px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:bold;background:#10283dcc}
+#start,#gameover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,#07111dcc,#07111d55,#07111dcc);pointer-events:auto;text-align:center}.box{border:3px solid #bce8ef;padding:28px 34px;background:#0b1b2be8;box-shadow:8px 8px 0 #06101b;color:white}.title{font-size:clamp(35px,8vw,72px);font-weight:900;letter-spacing:-4px;text-shadow:5px 5px 0 #315c74}.sub{color:#8fb4c1;letter-spacing:5px;font-size:11px;margin:8px 0 22px}button{font-family:inherit;font-weight:bold;letter-spacing:2px;border:0;padding:13px 20px;background:#74e1c3;color:#081522;box-shadow:5px 5px 0 #315c74;cursor:pointer}.hidden{display:none!important}.hint{margin-top:15px;font-size:10px;color:#c3dce3}
+#touch{position:absolute;inset:auto 0 18px;display:none;pointer-events:none}.touchbtn{pointer-events:auto;position:absolute;bottom:0;width:68px;height:68px;border:2px solid #d2f1f2;border-radius:50%;background:#10283d99;color:white;font-size:24px}.left{left:18px}.right{left:96px}.boost{right:18px;border-color:#75dfc4}
+@media(pointer:coarse){#touch{display:block}.bar{bottom:15px}.gear{display:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div class="top"><div class="label">DISTANCE</div><div class="value"><span id="dist">0.00</span> km</div></div>
+  <div class="top right"><div class="label">BEST</div><div class="value" id="best">0.00 km</div></div>
+  <div class="center">SNOWLINE 88</div>
+  <div class="gear" id="gear">1</div>
+  <div class="bar nitro">BOOST</div><div class="bar"><div class="barfill" id="boostbar"></div></div>
+</div>
+<div id="start"><div class="box"><div class="title">SNOWLINE 88</div><div class="sub">WINTER HIGHWAY RUN</div><button id="go">START ENGINE</button><div class="hint">ARROWS / WASD · SPACE BOOST · P PAUSE</div></div></div>
+<div id="gameover" class="hidden"><div class="box"><div class="title">WRECKED</div><div class="sub" id="final">0.00 KM</div><button id="retry">TRY AGAIN</button></div></div>
+<div id="touch"><button class="touchbtn left" id="tl">◀</button><button class="touchbtn right" id="tr">▶</button><button class="touchbtn boost" id="tb">⚡</button></div>
+<script>
+(()=>{const c=document.getElementById('c'),x=c.getContext('2d');let W,H,DPR,paused=false,running=false;
+const colors={road:'#3a4653',road2:'#465361',snow:'#d9e8ed',snow2:'#a9c2c9',dark:'#152738',ice:'#91bac7',red:'#d94f4f'};
+let keys={},player={lane:0,x:0,speed:42,boost:100,shake:0},road=0,other=[],particles=[],score=0,best=+localStorage.snowBest||0,spawn=0;
+document.getElementById('best').textContent=best.toFixed(2)+' km';
+function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*DPR;c.height=H*DPR;c.style.width=W+'px';c.style.height=H+'px';x.setTransform(DPR,0,0,DPR,0,0);x.imageSmoothingEnabled=false}addEventListener('resize',resize);resize();
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['arrowleft','arrowright','arrowup','arrowdown',' '].includes(e.key.toLower()))e.prevented; if(e.key.toLowerCase()==='p'&&running)paused=!paused});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function bind(id,key){let el=document.getElementById(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true});el.addEventListener('pointerup',()=>keys[key]=false);el.addEventListener('pointercancel',()=>keys[key]=false)}bind('tl','arrowleft');bind('tr','arrowright');bind('tb',' ');
+function reset(){player={lane:0,x:0,speed:42,boost:100,shake:0};road=0;other=[];particles=[];score=0;spawn=0;paused=false;running=true;document.getElementById('start').classList.add('hidden');document.getElementById('gameover').classList.add('hidden')}
+document.getElementById('go').onclick=reset;document.getElementById('retry').onclick=reset;
+for(let i=0;i<100;i++)particles.push({x:Math.random(),y:Math.random(),z:Math.random()});
+function poly(p,fill){x.fillStyle=fill;x.beginPath();p.forEach((v,i)=>i?x.lineTo(v[0],v[1]):x.moveTo(v[0],v[1]));x.closePath();x.fill()}
+function text(t,a,b,s){x.fillStyle='#fff';x.font='bold '+s+'px monospace';x.fillText(t,a,b)}
+function crash(){running=false;best=Math.max(best,score);localStorage.snowBest=best;document.getElementById('best').textContent=best.toFixed(2)+' km';document.getElementById('final').textContent=score.toFixed(2)+' KM';document.getElementById('gameover').classList.remove('hidden')}
+function update(dt){if(!running||paused)return;let steering=(keys.arrowleft||keys.a?-1:0)+(keys.arrowright||keys.d?1:0);player.lane=Math.max(-1,Math.min(1,player.lane+steering*dt*2.8));player.x+=(player.lane-player.x)*Math.min(1,dt*9);let boosting=(keys[' ']||keys.arrowup)&&player.boost>1;player.speed+=(boosting?78:5-player.speed)*dt*(boosting?2:1);if(boosting)player.boost-=32*dt;else player.boost=Math.min(100,player.boost+11*dt);road+=player.speed*dt*.55;score+=player.speed*dt/3500;spawn-=dt;if(spawn<0){let lane=[-1,0,1][Math.floor(Math.random()*3)],type=Math.random()<.22?'truck':'car';other.push({lane,x:lane,z:1.12,type,color:['#e7b94f','#d85c62','#78a9d1','#dde5df'][Math.floor(Math.random()*4)],passed:false});spawn=Math.max(.48,1.12-score*.018)*(.7+Math.random()*.7)}
+for(let o of other){o.z-=dt*(.16+player.speed*.0032);if(!o.passed&&o.z<.22&&o.z>.12&&Math.abs(o.x-player.x)<.36){o.passed=true;player.shake=8;crash()}if(!o.passed&&o.z<-.05)o.passed=true}other=other.filter(o=>o.z>-0.18);document.getElementById('dist').textContent=score.toFixed(2);document.getElementById('boostbar').style.width=player.boost+'%';document.getElementById('gear').textContent=player.speed>90?'4':player.speed>65?'3':player.speed>48?'2':'1'}
+function draw(){x.save();if(player.shake>0){x.translate((Math.random()-0.5)*player.shake,(Math.random()-0.5)*player.shake);player.shake*=.82}let horizon=H*.38,bottom=H*1.02;
+// sky and distant mountains
+x.fillStyle='#7696a6';x.fillRect(0,0,W,horizon);x.fillStyle='#aec3c8';x.fillRect(0,horizon*.72,W,horizon*.28);poly([[0,horizon*.65],[W*.16,horizon*.3],[W*.32,horizon*.68]],'#718997');poly([[W*.17,horizon*.73],[W*.43,horizon*.18],[W*.63,horizon*.72]],'#829aa5');poly([[W*.42,horizon*.72],[W*.73,horizon*.28],[W,W*.52]],'#718997');poly([[W*.43,horizon*.3],[W*.43,horizon*.18],[W*.49,horizon*.31]],'#dbe7e8');poly([[W*.65,horizon*.72],[W*.73,horizon*.28],[W*.82,horizon*.72]],'#dbe7e8');
+// road projection
+poly([[W*.47,horizon],[W*.53,horizon],[W*1.12,bottom],[W*-0.12,bottom]],colors.road);poly([[W*.47,horizon],[W*.53,horizon],[W*.72,bottom],[W*.28,bottom]],'#3f4d58');
+// shoulder snow
+poly([[W*.46,horizon],[W*.47,horizon],[W*-0.12,bottom],[W*.28,bottom]],'#b8d0d4');poly([[W*.53,horizon],[W*.54,horizon],[W*.72,bottom],[W*1.12,bottom]],'#b8d0d4');
+// road edge and lane dashes
+for(let i=0;i<18;i++){let z=((i/18+road*.018)%1),y=horizon+(bottom-horizon)*z*z,scale=.08+z*.92,hw=W*(.03+.47*z);x.fillStyle=i%2?'#dcebec':'#d94f4f';x.fillRect(W*.5-hw,y,Math.max(2,scale*5),Math.max(2,14*z));x.fillRect(W*.5+hw-Math.max(2,scale*5),y,Math.max(2,scale*5),Math.max(2,14*z));}
+for(let lane of [-1/3,1/3])for(let i=0;i<14;i++){let z=((i/14+road*.014)%1),y=horizon+(bottom-horizon)*z*z;if(z>.08){let sx=W*.5+lane*W*(.03+.62*z)*2;let len=2+z*13;x.fillStyle='#cadde0';x.fillRect(sx-len*.15,y,len,Math.max(2,len*.45))}}
+// roadside posts and trees
+for(let i=0;i<12;i++){let z=((i/12+road*.012)%1),y=horizon+(bottom-horizon)*z*z,side=i%2?-1:1,sx=W*.5+side*W*(.05+.57*z),s=.1+z*1.8;if(z>.04){x.fillStyle='#253947';x.fillRect(sx-2*s,y-26*s,4*s,28*s);x.fillStyle='#fff';x.fillRect(sx-2*s,y-26*s,4*s,5*s);x.fillStyle='#2d5660';poly([[sx,y-55*s],[sx-14*s,y-20*s],[sx+14*s,y-20*s]],'#2d5660');poly([[sx,y-44*s],[sx-18*s,y-8*s],[sx+18*s,y-8*s]],'#3e6e73')}}
+// cars sorted far to near
+other.slice().sort((a,b)=>b.z-a.z).forEach(o=>{o.x=o.lane*.58;let z=o.z,y=horizon+(bottom-horizon)*z*z,scale=.12+z*.95,sx=W*.5+o.x*W*(.12+.58*z);drawCar(sx,y,scale,o.type,o.color)});
+// player car
+let py=H*.82,sx=W*.5+player.x*W*.28;drawPlayer(sx,py,H*.105);
+// snow
+for(let p of particles){p.y+=(.002+.001*(1-p.z))*player.speed*.018;p.x+=(.0005+road*.00001);if(p.y>1)p.y=-.02;if(p.x>1)p.x=0;let r=1+p.z*3;x.fillStyle=p.z>.7?'#fff':'#d1e5e8';x.fillRect(p.x*W,p.y*H,r,r)}
+x.restore();if(paused){x.fillStyle='#07111d99';x.fillRect(0,0,W,H);text('PAUSED',W/2-55,H/2,28)}}
+function drawCar(sx,y,s,type,color){if(type==='truck'){x.fillStyle='#1b2630';x.fillRect(sx-30*s,y-42*s,60*s,43*s);x.fillStyle=color;x.fillRect(sx-27*s,y-65*s,54*s,55*s);x.fillStyle='#9ebbc4';x.fillRect(sx-20*s,y-58*s,40*s,16*s)}else{x.fillStyle='#172432';x.fillRect(sx-26*s,y-16*s,52*s,19*s);x.fillStyle=color;poly([[sx-22*s,y-15*s],[sx-15*s,y-38*s],[sx+15*s,y-38*s],[sx+22*s,y-15*s]],color);x.fillStyle='#1a3547';poly([[sx-12*s,y-35*s],[sx+12*s,y-35*s],[sx+16*s,y-20*s],[sx-16*s,y-20*s]],'#9bbac4');x.fillStyle='#e3e5c7';x.fillRect(sx-18*s,y-17*s,8*s,4*s);x.fillRect(sx+10*s,y-17*s,8*s,4*s)} }
+function drawPlayer(sx,y,s){x.fillStyle='#07111d';x.fillRect(sx-45*s/15,y-5*s/15,90*s/15,18*s/15);x.fillStyle='#bfcfd2';x.fillRect(sx-43*s/15,y-8*s/15,16*s/15,30*s/15);x.fillRect(sx+27*s/15,y-8*s/15,16*s/15,30*s/15);x.fillStyle='#d44f55';poly([[sx-32*s/15,y],[sx-23*s/15,y-68*s/15],[sx+23*s/15,y-68*s/15],[sx+32*s/15,y]],'#dc5960');poly([[sx-19*s/15,y-64*s/15],[sx+19*s/15,y-64*s/15],[sx+25*s/15,y-25*s/15],[sx-25*s/15,y-25*s/15]],'#e7ece8');x.fillStyle='#263d4c';poly([[sx-14*s/15,y-58*s/15],[sx+14*s/15,y-58*s/15],[sx+18*s/15,y-32*s/15],[sx-18*s/15,y-32*s/15]],'#263d4c');x.fillStyle='#fff';x.fillRect(sx-22*s/15,y-9*s/15,12*s/15,5*s/15);x.fillRect(sx+10*s/15,y-9*s/15,12*s/15,5*s/15);}
+let last=performance.now();function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
